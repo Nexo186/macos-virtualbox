@@ -7,7 +7,7 @@
 
 A default install only requires the user to sit patiently and, less than ten times, press enter when prompted by the script, without interacting with the virtual machine.
 
-Tested on `bash` and `zsh` on [Cygwin](https://cygwin.com/install.html). Works on macOS, CentOS 7, and Windows on x86 CPUs with VT-x or AMD-V. Should work on most modern Linux distros.
+Tested on `bash` and `zsh` on [Cygwin](https://cygwin.com/install.html), and on `bash` in Git Bash for Windows. Works on macOS, CentOS 7, and Windows on x86 CPUs with VT-x or AMD-V. Should work on most modern Linux distros.
 
 macOS Catalina (10.15), Mojave (10.14), and High Sierra (10.13) currently supported.
 
@@ -85,7 +85,7 @@ The following optional packages provide optical character recognition that reduc
 Supported versions:
 
 * [VirtualBox](https://www.virtualbox.org/wiki/Downloads) ≥ 6.1.6, though versions as low as 5.2 may work.
-* GNU `Bash` ≥ 4.3, on Windows run through [Cygwin](https://cygwin.com/install.html) or WSL "1", see [NEM](#virtualbox-native-execution-manager-nem)
+* GNU `Bash` ≥ 4.3, on Windows run through [Cygwin](https://cygwin.com/install.html), Git Bash, or WSL "1", see [NEM](#virtualbox-native-execution-manager-nem)
 * GNU `coreutils` ≥ 8.22, GNU `gzip` ≥ 1.5, Info-ZIP `unzip` ≥ v6.0, GNU `wget` ≥ 1.14, `xxd` ≥ 1.11
 * `dmg2img` ≥ 1.6.5, on Cygwin the package is not available through the package manager so the script downloads it automatically.
 * `tesseract-ocr` ≥ 4

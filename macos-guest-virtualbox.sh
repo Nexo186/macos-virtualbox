@@ -215,6 +215,46 @@ fi
 
 function check_dependencies() {
 
+# If wget is not available but curl is, for example on Git Bash for Windows,
+# define a minimal wget replacement that supports the options used by the script.
+if [[ -z "$(wget --version 2>/dev/null)" && -n "$(curl --version 2>/dev/null)" ]]; then
+    function wget() {
+        local output_document='' log_file='' url='' quiet=''
+        while [[ $# -gt 0 ]]; do
+            case "${1}" in
+                --version) echo "GNU Wget 1.21.4 (curl fallback)"; return 0 ;;
+                --output-document=*) output_document="${1#--output-document=}" ;;
+                --output-document|-O) shift; output_document="${1}" ;;
+                -o) shift; log_file="${1}" ;;
+                --quiet) quiet='yes' ;;
+                --timeout=*|--tries=*|--secure-protocol=*|--waitretry=*|--progress=*) ;;
+                --continue|--show-progress|--debug|--no-check-certificate) ;;
+                --*) ;; # ignore any other wget option
+                *) url="${1}" ;;
+            esac
+            shift
+        done
+        local -a curl_args=( --location --retry 3 --connect-timeout 60 --fail )
+        if [[ -n "${output_document}" ]]; then curl_args+=( --output "${output_document}" ); fi
+        if [[ -n "${log_file}" || -n "${quiet}" ]]; then curl_args+=( --silent --show-error ); fi
+        # resume a partial download if possible, otherwise start over
+        if [[ -n "${output_document}" && -s "${output_document}" ]]; then
+            local remote_size
+            remote_size="$(curl --location --head --silent --fail --connect-timeout 60 "${url}" 2>/dev/null |
+                           tr -d '\r' | awk 'tolower($1) == "content-length:" { print $2 }' | tail -n 1)"
+            if [[ "${remote_size}" =~ ^[0-9]+$ && "$(wc -c <"${output_document}")" -ge "${remote_size}" ]]; then
+                return 0  # the file is already fully downloaded
+            fi
+            curl "${curl_args[@]}" --continue-at - "${url}" 2>/dev/null && return 0
+        fi
+        if [[ -n "${log_file}" ]]; then
+            curl "${curl_args[@]}" "${url}" >"${log_file}" 2>&1
+        else
+            curl "${curl_args[@]}" "${url}"
+        fi
+    }
+fi
+
 # check environment for macOS and non-GNU coreutils
 if [[ -n "$(sw_vers 2>/dev/null)" ]]; then
     # Add Homebrew GNU coreutils to PATH if path exists
@@ -246,7 +286,9 @@ if [[ -z "$(gzip --help 2>/dev/null)" ||
 fi
 
 # check that xxd supports endianness -e flag
-if [[ -z "$(xxd -e -p -l 16 /dev/urandom 2>/dev/null)" ]]; then
+# (some xxd builds, for example the one bundled with Git Bash, only accept
+# one of -e, -p, -b, -u, -i at a time, so do not combine -e with -p)
+if [[ -z "$(xxd -e -g 4 -l 16 /dev/urandom 2>/dev/null)" ]]; then
     echo "Please make sure a version of xxd which supports the -e option is installed."
     echo -e "The -e option should be listed when executing   ${low_contrast_color}xxd --help${default_color}"
     echo "The package vim-common-8 provides a compatible version on most modern distros."
@@ -262,8 +304,32 @@ else
 fi
 
 # VirtualBox in ${PATH}
+# Git Bash / MSYS2
+if [[ "$(uname -o 2>/dev/null)" == "Msys" ]]; then
+    if [[ -n "$(VBoxManage.exe -v 2>/dev/null)" ]]; then
+        function VBoxManage() {
+            VBoxManage.exe "$@"
+        }
+    else
+        msys_path_VBoxManage='C:\Program Files\Oracle\VirtualBox\VBoxManage.exe'
+        echo "Can't find VBoxManage in PATH variable,"
+        echo "checking ${msys_path_VBoxManage}"
+        msys_path_VBoxManage_unix="$(cygpath -u "${msys_path_VBoxManage}" 2>/dev/null)"
+        [[ -z "${msys_path_VBoxManage_unix}" ]] && msys_path_VBoxManage_unix="${msys_path_VBoxManage}"
+        if [[ -n "$("${msys_path_VBoxManage_unix}" -v 2>/dev/null)" ]]; then
+            function VBoxManage() {
+                "${msys_path_VBoxManage_unix}" "$@"
+            }
+            echo "Found VBoxManage"
+        else
+            echo "Please make sure VirtualBox is installed on Windows, and that the path to the"
+            echo "VBoxManage.exe executable is in the PATH variable, or assigned in the script"
+            echo -e "to the variable \"${highlight_color}msys_path_VBoxManage${default_color}\" including the name of the executable."
+            exit
+        fi
+    fi
 # Cygwin
-if [[ -n "$(cygcheck -V 2>/dev/null)" ]]; then
+elif [[ -n "$(cygcheck -V 2>/dev/null)" ]]; then
     if [[ -n "$(cmd.exe /d/s/c call VBoxManage.exe -v 2>/dev/null)" ]]; then
         function VBoxManage() {
             cmd.exe /d/s/c call VBoxManage.exe "$@"
@@ -366,7 +432,7 @@ fi
 
 # dmg2img
 if ! dmg2img >/dev/null 2>&1; then
-    if [[ -z "$(cygcheck -V 2>/dev/null)" ]]; then
+    if [[ -z "$(cygcheck -V 2>/dev/null)" && "$(uname -o 2>/dev/null)" != "Msys" ]]; then
         echo -e "\nPlease install the package dmg2img."
         exit
     fi
